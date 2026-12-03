@@ -19,6 +19,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.Spinner;
@@ -90,7 +91,7 @@ public class MainActivity extends AppCompatActivity {
         nav = new LinearLayout(this);
         nav.setBackgroundColor(WHITE);
         nav.setElevation(dp(6));
-        String[] names = {"Home", "Decks", "Progress", "Logout"};
+        String[] names = {"Home", "Decks", "Progress", "More"};
         for (int i = 0; i < 4; i++) {
             final int k = i;
             TextView t = tv(names[i], 13, DARK, true);
@@ -117,7 +118,7 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
-        if (tab > 0 && tab < 3) goTab(0);
+        if (tab > 0 && tab < 4) goTab(0);
         else super.onBackPressed();
     }
 
@@ -198,9 +199,35 @@ public class MainActivity extends AppCompatActivity {
             int known = db.getKnownCardsCount();
             showResults(known, Math.max(0, total - known), 2);
         } else {
-            registerMode = false;
-            showAuth();
+            LinearLayout p = page();
+            p.addView(tv("FlashLearn Offline Study", 20, DARK, true));
+            p.addView(tv("Logged in as: " + currentUser, 14, DARK, true), lp(-1, -2, 10));
+            p.addView(tv("100% offline SQLite storage enabled. No login required.", 14, DARK, false), lp(-1, -2, 6));
+            p.addView(btn("Logout", RED, WHITE, false, v -> performLogout()), lp(-1, dp(50), 20));
+            p.addView(btn("Back to Home", PU, WHITE, true, v -> goTab(0)), lp(-1, dp(50), 10));
+            show(p, 3);
         }
+    }
+
+    void showTopMenu(View anchor) {
+        PopupMenu popup = new PopupMenu(this, anchor);
+        popup.getMenu().add(0, 1, 0, "User: " + currentUser).setEnabled(false);
+        popup.getMenu().add(0, 2, 1, "Logout");
+        popup.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 2) {
+                performLogout();
+                return true;
+            }
+            return false;
+        });
+        popup.show();
+    }
+
+    void performLogout() {
+        currentUser = "Learner";
+        registerMode = false;
+        Toast.makeText(this, "Logged out successfully", Toast.LENGTH_SHORT).show();
+        showAuth();
     }
 
     class Ring extends View {
@@ -323,7 +350,6 @@ public class MainActivity extends AppCompatActivity {
         );
         container.setBackground(gradBg);
 
-        // Soft decorative circles in the background
         View orbTop = new View(this);
         orbTop.setBackground(shape(0x26FFFFFF, 999));
         FrameLayout.LayoutParams orbTopLp = new FrameLayout.LayoutParams(dp(220), dp(220));
@@ -338,7 +364,6 @@ public class MainActivity extends AppCompatActivity {
         orbBottomLp.setMargins(-dp(80), 0, 0, -dp(80));
         container.addView(orbBottom, orbBottomLp);
 
-        // Main center content card
         LinearLayout p = new LinearLayout(this);
         p.setOrientation(LinearLayout.VERTICAL);
         p.setGravity(Gravity.CENTER);
@@ -370,7 +395,6 @@ public class MainActivity extends AppCompatActivity {
         TextView foot = tv("Built for quick daily revision", 12, 0xCCFFFFFF, false);
         p.addView(foot, lp(-2, -2, 14));
 
-        // Smooth entrance animation
         p.setAlpha(0f);
         p.setTranslationY(dp(24));
         p.animate()
@@ -388,7 +412,6 @@ public class MainActivity extends AppCompatActivity {
 
         show(container, -1);
 
-        // Extra ~2 seconds added (total 3600ms)
         splashRunnable = () -> {
             if (tab == -1) showAuth();
         };
@@ -403,8 +426,22 @@ public class MainActivity extends AppCompatActivity {
         int pct = totalCards == 0 ? 0 : Math.round(knownCards * 100f / totalCards);
 
         LinearLayout p = page();
-        p.addView(tv("Hello, " + currentUser + "! \uD83D\uDC4B", 24, DARK, true));
-        p.addView(tv("Keep going with your studies!", 14, DARK, false));
+
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        LinearLayout greet = new LinearLayout(this);
+        greet.setOrientation(LinearLayout.VERTICAL);
+        greet.addView(tv("Hello, " + currentUser + "! \uD83D\uDC4B", 24, DARK, true));
+        greet.addView(tv("Keep going with your studies!", 14, DARK, false));
+        topRow.addView(greet, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView menuBtn = tv("\u22EE", 24, DARK, true);
+        menuBtn.setPadding(dp(12), dp(4), dp(4), dp(4));
+        menuBtn.setOnClickListener(this::showTopMenu);
+        topRow.addView(menuBtn);
+        p.addView(topRow);
 
         LinearLayout pc = card();
         pc.setOrientation(LinearLayout.HORIZONTAL);
