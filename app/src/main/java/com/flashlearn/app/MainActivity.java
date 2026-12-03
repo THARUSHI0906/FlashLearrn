@@ -293,6 +293,8 @@ public class MainActivity extends AppCompatActivity {
                     currentUser = u;
                     Toast.makeText(this, "Welcome back, " + u + "!", Toast.LENGTH_SHORT).show();
                     showHome();
+                } else {
+                    Toast.makeText(this, "Invalid username or password.", Toast.LENGTH_SHORT).show();
                 }
             }
         }), lp(-1, dp(50), 20));
