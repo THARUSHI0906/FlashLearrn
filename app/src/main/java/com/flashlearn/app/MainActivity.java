@@ -203,7 +203,7 @@ public class MainActivity extends AppCompatActivity {
             p.addView(tv("FlashLearn Offline Study", 20, DARK, true));
             p.addView(tv("Logged in as: " + currentUser, 14, DARK, true), lp(-1, -2, 10));
             p.addView(tv("100% offline SQLite storage enabled. No login required.", 14, DARK, false), lp(-1, -2, 6));
-            p.addView(btn("Logout", RED, WHITE, false, v -> performLogout()), lp(-1, dp(50), 20));
+            p.addView(btn("Logout", RED, WHITE, false, v -> confirmLogout()), lp(-1, dp(50), 20));
             p.addView(btn("Back to Home", PU, WHITE, true, v -> goTab(0)), lp(-1, dp(50), 10));
             show(p, 3);
         }
@@ -215,7 +215,7 @@ public class MainActivity extends AppCompatActivity {
         popup.getMenu().add(0, 2, 1, "Logout");
         popup.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 2) {
-                performLogout();
+                confirmLogout();
                 return true;
             }
             return false;
@@ -223,11 +223,18 @@ public class MainActivity extends AppCompatActivity {
         popup.show();
     }
 
-    void performLogout() {
-        currentUser = "Learner";
-        registerMode = false;
-        Toast.makeText(this, "Logged out successfully", Toast.LENGTH_SHORT).show();
-        showAuth();
+    void confirmLogout() {
+        new AlertDialog.Builder(this)
+                .setTitle("Logout")
+                .setMessage("Are you sure you want to log out from " + currentUser + "?")
+                .setPositiveButton("Logout", (d, w) -> {
+                    currentUser = "Learner";
+                    registerMode = false;
+                    Toast.makeText(this, "Logged out successfully", Toast.LENGTH_SHORT).show();
+                    showAuth();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     class Ring extends View {
