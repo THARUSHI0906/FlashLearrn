@@ -5,17 +5,24 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import android.database.sqlite.SQLiteOpenHelper;
+
 import java.util.ArrayList;
 import java.util.List;
 
 public class FlashLearnDbHelper extends SQLiteOpenHelper {
     private static final String DB_NAME = "flashlearn.db";
-    private static final int DB_VERSION = 1;
+    private static final int DB_VERSION = 2;
+
+    static final String T_USERS = "users";
+    static final String C_UID = "id";
+    static final String C_UNAME = "username";
+    static final String C_PASS = "password";
 
     static final String T_DECKS = "decks";
     static final String C_ID = "id";
     static final String C_NAME = "name";
     static final String C_CAT = "category";
+    static final String C_COLOR = "color";
     static final String C_ICON = "icon";
 
     static final String T_CARDS = "flashcards";
@@ -30,10 +37,16 @@ public class FlashLearnDbHelper extends SQLiteOpenHelper {
 
     @Override
     public void onCreate(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE " + T_USERS + " ("
+                + C_UID + " INTEGER PRIMARY KEY AUTOINCREMENT, "
+                + C_UNAME + " TEXT UNIQUE NOT NULL, "
+                + C_PASS + " TEXT NOT NULL)");
+
         db.execSQL("CREATE TABLE " + T_DECKS + " ("
                 + C_ID + " INTEGER PRIMARY KEY AUTOINCREMENT, "
                 + C_NAME + " TEXT NOT NULL, "
                 + C_CAT + " TEXT NOT NULL, "
+                + C_COLOR + " INTEGER NOT NULL, "
                 + C_ICON + " TEXT NOT NULL)");
 
         db.execSQL("CREATE TABLE " + T_CARDS + " ("
@@ -50,35 +63,61 @@ public class FlashLearnDbHelper extends SQLiteOpenHelper {
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         db.execSQL("DROP TABLE IF EXISTS " + T_CARDS);
         db.execSQL("DROP TABLE IF EXISTS " + T_DECKS);
+        db.execSQL("DROP TABLE IF EXISTS " + T_USERS);
         onCreate(db);
     }
 
     private void seedInitialData(SQLiteDatabase db) {
-        long cnId = insertDeckRaw(db, "Computer Networks", "Study", "\uD83D\uDCBB");
-        long dbId = insertDeckRaw(db, "Database Systems", "Study", "\uD83D\uDDC4");
-        long frId = insertDeckRaw(db, "French Vocabulary", "Languages", "\uD83C\uDDEB\uD83C\uDDF7");
+        ContentValues u = new ContentValues();
+        u.put(C_UNAME, "student");
+        u.put(C_PASS, "1234");
+        db.insert(T_USERS, null, u);
 
-        insertCardRaw(db, cnId, "What is an IP address?", "An IP address is a unique numerical label assigned to each device on a network.", 1);
-        insertCardRaw(db, cnId, "What does DNS do?", "It translates domain names into IP addresses.", 1);
-        insertCardRaw(db, cnId, "Which layer does TCP work at?", "The transport layer (Layer 4).", 0);
+        long cnId = insertDeckRaw(db, "Computer Networks", "Study", 0xFF3B9BF0, "\uD83D\uDCBB");
+        long dbId = insertDeckRaw(db, "Database Systems", "Study", 0xFFA070E8, "\uD83D\uDDC4");
+        long frId = insertDeckRaw(db, "French Vocabulary", "Languages", 0xFFEF6FA8, "\uD83C\uDDEB\uD83C\uDDF7");
 
-        insertCardRaw(db, dbId, "What is a primary key?", "A column or set of columns that uniquely identifies each row in a table.", 1);
-        insertCardRaw(db, dbId, "What does SQL stand for?", "Structured Query Language.", 0);
+        insertCardRaw(db, cnId, "What is an IP address?", "Unique numerical label assigned to each network device", 1);
+        insertCardRaw(db, cnId, "What does DNS do?", "Translates domain names into IP addresses", 1);
+        insertCardRaw(db, cnId, "Which layer does TCP work at?", "Transport layer (Layer 4)", 0);
+
+        insertCardRaw(db, dbId, "What is a primary key?", "Column(s) that uniquely identify each table row", 1);
+        insertCardRaw(db, dbId, "What does SQL stand for?", "Structured Query Language", 0);
 
         insertCardRaw(db, frId, "Bonjour", "Hello / Good morning", 1);
         insertCardRaw(db, frId, "Merci beaucoup", "Thank you very much", 0);
     }
 
-    private long insertDeckRaw(SQLiteDatabase db, String name, String cat, String icon) {
+    public boolean registerUser(String username, String password) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues cv = new ContentValues();
+        cv.put(C_UNAME, username);
+        cv.put(C_PASS, password);
+        long res = db.insert(T_USERS, null, cv);
+        return res != -1;
+    }
+
+    public boolean loginUser(String username, String password) {
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor c = db.query(T_USERS, new String[]{C_UID},
+                C_UNAME + "=? AND " + C_PASS + "=?",
+                new String[]{username, password}, null, null, null);
+        boolean ok = c.moveToFirst();
+        c.close();
+        return ok;
+    }
+
+    private long insertDeckRaw(SQLiteDatabase db, String name, String cat, int color, String icon) {
         ContentValues cv = new ContentValues();
         cv.put(C_NAME, name);
         cv.put(C_CAT, cat);
+        cv.put(C_COLOR, color);
         cv.put(C_ICON, icon);
         return db.insert(T_DECKS, null, cv);
     }
 
-    public long addDeck(String name, String cat, String icon) {
-        return insertDeckRaw(getWritableDatabase(), name, cat, icon);
+    public long addDeck(String name, String cat, int color, String icon) {
+        return insertDeckRaw(getWritableDatabase(), name, cat, color, icon);
     }
 
     private void insertCardRaw(SQLiteDatabase db, long deckId, String q, String a, int known) {
@@ -122,6 +161,7 @@ public class FlashLearnDbHelper extends SQLiteOpenHelper {
                         c.getInt(c.getColumnIndexOrThrow(C_ID)),
                         c.getString(c.getColumnIndexOrThrow(C_NAME)),
                         c.getString(c.getColumnIndexOrThrow(C_CAT)),
+                        c.getInt(c.getColumnIndexOrThrow(C_COLOR)),
                         c.getString(c.getColumnIndexOrThrow(C_ICON))
                 ));
             } while (c.moveToNext());
@@ -163,6 +203,25 @@ public class FlashLearnDbHelper extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor c = db.query(T_CARDS, null, C_DECK_ID + "=?", new String[]{String.valueOf(deckId)},
                 null, null, C_ID + " ASC");
+        if (c.moveToFirst()) {
+            do {
+                list.add(new Flashcard(
+                        c.getInt(c.getColumnIndexOrThrow(C_ID)),
+                        c.getInt(c.getColumnIndexOrThrow(C_DECK_ID)),
+                        c.getString(c.getColumnIndexOrThrow(C_Q)),
+                        c.getString(c.getColumnIndexOrThrow(C_A)),
+                        c.getInt(c.getColumnIndexOrThrow(C_KNOWN)) == 1
+                ));
+            } while (c.moveToNext());
+        }
+        c.close();
+        return list;
+    }
+
+    public List<Flashcard> getAllCards() {
+        List<Flashcard> list = new ArrayList<>();
+        SQLiteDatabase db = getReadableDatabase();
+        Cursor c = db.query(T_CARDS, null, null, null, null, null, C_ID + " ASC");
         if (c.moveToFirst()) {
             do {
                 list.add(new Flashcard(

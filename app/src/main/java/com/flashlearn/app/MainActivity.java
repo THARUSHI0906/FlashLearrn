@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.ArrayAdapter;
@@ -23,31 +24,54 @@ import android.widget.ScrollView;
 import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
-import androidx.activity.OnBackPressedCallback;
+
 import androidx.appcompat.app.AppCompatActivity;
+
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 public class MainActivity extends AppCompatActivity {
     static final int PU = 0xFF7A4BD8, DARK = 0xFF1E1B4B, BG = 0xFFF1ECFF,
-            GREEN = 0xFF2E9E5B, RED = 0xFFE5483F, WHITE = 0xFFFFFFFF;
+            GREEN = 0xFF2E9E5B, RED = 0xFFE5483F, BLUE = 0xFF3B9BF0,
+            PINK = 0xFFEF6FA8, ORANGE = 0xFFF59E42, WHITE = 0xFFFFFFFF;
 
     static final String[] CATEGORIES = {"All", "Study", "Languages", "Others"};
     static final String[] NEW_DECK_CATS = {"Study", "Languages", "Others"};
+    static final int[] PALETTE = {PU, BLUE, PINK, GREEN, ORANGE};
     static final String[] DECK_ICONS = {"\uD83D\uDCDA", "\uD83D\uDCBB", "\uD83D\uDDC4", "\uD83C\uDDEB\uD83C\uDDF7", "\uD83C\uDFAF"};
 
     FlashLearnDbHelper db;
     FrameLayout content;
     LinearLayout nav;
-    int tab = 0, filter = 0;
+    String currentUser = "Learner";
+    boolean registerMode = false;
+    int tab = 0, filter = 0, pickedColor = 0;
     Handler handler = new Handler(Looper.getMainLooper());
 
+    // Study state
     List<Flashcard> studyCards = new ArrayList<>();
     int si, knownCount;
     boolean back, flipping;
     TextView sIcon, sLabel, sText, sHint, sCount;
     LinearLayout face;
     ProgressBar sBar;
+
+    // Auto-generated Quiz state
+    static class QuizItem {
+        String question;
+        String[] options;
+        int correctIndex;
+
+        QuizItem(String question, String[] options, int correctIndex) {
+            this.question = question;
+            this.options = options;
+            this.correctIndex = correctIndex;
+        }
+    }
+
+    List<QuizItem> quizItems = new ArrayList<>();
+    int qi, sel = -1, score;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -65,8 +89,8 @@ public class MainActivity extends AppCompatActivity {
         nav = new LinearLayout(this);
         nav.setBackgroundColor(WHITE);
         nav.setElevation(dp(6));
-        String[] names = {"Home", "Decks", "Progress"};
-        for (int i = 0; i < names.length; i++) {
+        String[] names = {"Home", "Decks", "Progress", "Logout"};
+        for (int i = 0; i < 4; i++) {
             final int k = i;
             TextView t = tv(names[i], 13, DARK, true);
             t.setGravity(Gravity.CENTER);
@@ -76,23 +100,8 @@ public class MainActivity extends AppCompatActivity {
         }
         root.addView(nav);
 
-        setupBackPress();
         setContentView(root);
         showSplash();
-    }
-
-    private void setupBackPress() {
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                if (tab != 0) {
-                    goTab(0);
-                } else {
-                    setEnabled(false);
-                    getOnBackPressedDispatcher().onBackPressed();
-                }
-            }
-        });
     }
 
     @Override
@@ -102,7 +111,13 @@ public class MainActivity extends AppCompatActivity {
         super.onDestroy();
     }
 
-    // ---------- Helpers ----------
+    @Override
+    public void onBackPressed() {
+        if (tab > 0 && tab < 3) goTab(0);
+        else super.onBackPressed();
+    }
+
+    // ---------- UI Helpers ----------
     int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density);
     }
@@ -174,10 +189,13 @@ public class MainActivity extends AppCompatActivity {
     void goTab(int i) {
         if (i == 0) showHome();
         else if (i == 1) showDecks();
-        else {
+        else if (i == 2) {
             int total = db.getTotalCardsCount();
             int known = db.getKnownCardsCount();
             showResults(known, Math.max(0, total - known), 2);
+        } else {
+            registerMode = false;
+            showAuth();
         }
     }
 
@@ -229,6 +247,65 @@ public class MainActivity extends AppCompatActivity {
         return bar;
     }
 
+    // ---------- 0. LOGIN / REGISTER ----------
+    void showAuth() {
+        LinearLayout p = page();
+        p.setGravity(Gravity.CENTER_HORIZONTAL);
+        p.addView(tv("\uD83D\uDCD6", 56, PU, false), lp(-2, -2, 24));
+        p.addView(tv("FlashLearn", 30, DARK, true), lp(-2, -2, 6));
+        p.addView(tv(registerMode ? "Create your account" : "Sign in to continue (Demo: student / 1234)", 13, DARK, false), lp(-2, -2, 6));
+
+        LinearLayout form = card();
+        final EditText uInput = new EditText(this);
+        uInput.setHint("Username");
+        uInput.setTextColor(DARK);
+        uInput.setBackground(shape(BG, 12));
+        uInput.setPadding(dp(14), dp(12), dp(14), dp(12));
+        form.addView(uInput);
+
+        final EditText pInput = new EditText(this);
+        pInput.setHint("Password");
+        pInput.setTextColor(DARK);
+        pInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        pInput.setBackground(shape(BG, 12));
+        pInput.setPadding(dp(14), dp(12), dp(14), dp(12));
+        form.addView(pInput, lp(-1, -2, 12));
+
+        p.addView(form, lp(-1, -2, 24));
+
+        p.addView(btn(registerMode ? "Register" : "Login", PU, WHITE, false, v -> {
+            String u = uInput.getText().toString().trim();
+            String pw = pInput.getText().toString().trim();
+            if (u.isEmpty() || pw.isEmpty()) {
+                Toast.makeText(this, "Enter username and password.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (registerMode) {
+                if (db.registerUser(u, pw)) {
+                    currentUser = u;
+                    Toast.makeText(this, "Account created! Welcome " + u, Toast.LENGTH_SHORT).show();
+                    showHome();
+                } else {
+                    Toast.makeText(this, "Username already exists.", Toast.LENGTH_SHORT).show();
+                }
+            } else {
+                if (db.loginUser(u, pw)) {
+                    currentUser = u;
+                    Toast.makeText(this, "Welcome back, " + u + "!", Toast.LENGTH_SHORT).show();
+                    showHome();
+                }
+            }
+        }), lp(-1, dp(50), 20));
+
+        p.addView(btn(registerMode ? "Already have an account? Login" : "New here? Register",
+                WHITE, PU, true, v -> {
+                    registerMode = !registerMode;
+                    showAuth();
+                }), lp(-1, dp(50), 10));
+
+        show(p, -1);
+    }
+
     // ---------- 1. SPLASH ----------
     void showSplash() {
         LinearLayout p = new LinearLayout(this);
@@ -237,11 +314,14 @@ public class MainActivity extends AppCompatActivity {
         p.setMinimumHeight(getResources().getDisplayMetrics().heightPixels);
         p.addView(tv("\uD83D\uDCD6", 72, PU, false));
         p.addView(tv("FlashLearn", 36, DARK, true), lp(-2, -2, 8));
+        TextView tag = tv("Learn Smart.\nRemember More.", 18, DARK, false);
+        tag.setGravity(Gravity.CENTER);
+        p.addView(tag, lp(-2, -2, 8));
         p.addView(new ProgressBar(this), lp(-2, -2, 32));
         show(p, -1);
         handler.postDelayed(() -> {
-            if (tab == -1) goTab(0);
-        }, 1500);
+            if (tab == -1) showAuth();
+        }, 1600);
     }
 
     // ---------- 2. HOME ----------
@@ -252,7 +332,8 @@ public class MainActivity extends AppCompatActivity {
         int pct = totalCards == 0 ? 0 : Math.round(knownCards * 100f / totalCards);
 
         LinearLayout p = page();
-        p.addView(tv("Hello, Learner!", 24, DARK, true));
+        p.addView(tv("Hello, " + currentUser + "! \uD83D\uDC4B", 24, DARK, true));
+        p.addView(tv("Keep going with your studies!", 14, DARK, false));
 
         LinearLayout pc = card();
         pc.setOrientation(LinearLayout.HORIZONTAL);
@@ -286,10 +367,10 @@ public class MainActivity extends AppCompatActivity {
             LinearLayout d = new LinearLayout(this);
             d.setOrientation(LinearLayout.VERTICAL);
             d.setGravity(Gravity.CENTER);
-            d.setBackground(shape(WHITE, 16));
+            d.setBackground(shape(dk.color, 16));
             d.setPadding(dp(6), dp(10), dp(6), dp(10));
-            d.addView(tv(dk.icon, 26, DARK, false));
-            TextView n = tv(dk.name, 12, DARK, true);
+            d.addView(tv(dk.icon, 26, WHITE, false));
+            TextView n = tv(dk.name, 12, WHITE, true);
             n.setGravity(Gravity.CENTER);
             d.addView(n);
             d.setOnClickListener(v -> startStudy(dk.id));
@@ -299,7 +380,15 @@ public class MainActivity extends AppCompatActivity {
         }
         if (limit > 0) p.addView(tiles, lp(-1, -2, 8));
 
-        p.addView(btn("+  Add Flashcard", PU, WHITE, false, v -> showAdd()), lp(-1, dp(50), 20));
+        p.addView(btn("+  Add Flashcard", PU, WHITE, false, v -> showAdd()), lp(-1, dp(50), 16));
+        p.addView(btn("Take Auto Quiz", WHITE, PU, true, v -> {
+            generateQuizQuestions();
+            qi = 0;
+            sel = -1;
+            score = 0;
+            showQuiz();
+        }), lp(-1, dp(50), 10));
+
         show(p, 0);
     }
 
@@ -342,16 +431,16 @@ public class MainActivity extends AppCompatActivity {
 
         List<Deck> decks = db.getDecks(CATEGORIES[filter]);
         if (decks.isEmpty()) {
-            p.addView(tv("No decks in this category yet.", 14, DARK, false), lp(-1, -2, 20));
+            p.addView(tv("No decks in this category yet. Tap + to create one.", 14, DARK, false), lp(-1, -2, 20));
         } else {
             for (final Deck dk : decks) {
                 int count = db.getCardCountForDeck(dk.id);
                 LinearLayout r = card();
                 r.setOrientation(LinearLayout.HORIZONTAL);
                 r.setGravity(Gravity.CENTER_VERTICAL);
-                TextView ic = tv(dk.icon, 24, DARK, false);
+                TextView ic = tv(dk.icon, 24, WHITE, false);
                 ic.setGravity(Gravity.CENTER);
-                ic.setBackground(shape(BG, 14));
+                ic.setBackground(shape(dk.color, 14));
                 r.addView(ic, new LinearLayout.LayoutParams(dp(56), dp(56)));
 
                 LinearLayout tx = new LinearLayout(this);
@@ -374,7 +463,7 @@ public class MainActivity extends AppCompatActivity {
         box.setPadding(dp(20), dp(16), dp(20), dp(8));
 
         final EditText nameInput = new EditText(this);
-        nameInput.setHint("Deck name");
+        nameInput.setHint("Deck name (e.g. Biology)");
         box.addView(nameInput);
 
         final Spinner catSpinner = new Spinner(this);
@@ -391,8 +480,10 @@ public class MainActivity extends AppCompatActivity {
                         return;
                     }
                     String cat = NEW_DECK_CATS[catSpinner.getSelectedItemPosition()];
+                    int color = PALETTE[db.getDecks("All").size() % PALETTE.length];
                     String icon = DECK_ICONS[db.getDecks("All").size() % DECK_ICONS.length];
-                    db.addDeck(name, cat, icon);
+                    db.addDeck(name, cat, color, icon);
+                    Toast.makeText(this, "Deck created", Toast.LENGTH_SHORT).show();
                     showDecks();
                 })
                 .setNegativeButton("Cancel", null)
@@ -419,25 +510,35 @@ public class MainActivity extends AppCompatActivity {
         sp.setBackground(shape(WHITE, 14));
         p.addView(sp, lp(-1, dp(52), 6));
 
-        p.addView(tv("Question", 14, DARK, true), lp(-2, -2, 14));
-        final EditText q = field("Enter question", 1);
+        p.addView(tv("Question / Term", 14, DARK, true), lp(-2, -2, 14));
+        final EditText q = field("e.g. What is IP address?", 1);
         p.addView(q, lp(-1, -2, 6));
 
-        p.addView(tv("Answer", 14, DARK, true), lp(-2, -2, 14));
-        final EditText a = field("Enter answer", 3);
+        p.addView(tv("Answer / Definition", 14, DARK, true), lp(-2, -2, 14));
+        final EditText a = field("e.g. Unique numerical label...", 3);
         p.addView(a, lp(-1, -2, 6));
 
-        p.addView(btn("Save Card", PU, WHITE, false, v -> {
-            String qt = q.getText().toString().trim();
-            String at = a.getText().toString().trim();
-            if (qt.isEmpty() || at.isEmpty()) {
-                Toast.makeText(this, "Fill in both fields.", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            db.addCard(decks.get(sp.getSelectedItemPosition()).id, qt, at);
-            Toast.makeText(this, "Card saved", Toast.LENGTH_SHORT).show();
-            goTab(1);
-        }), lp(-1, dp(50), 24));
+        p.addView(tv("Choose Color", 14, DARK, true), lp(-2, -2, 14));
+        final TextView[] dots = new TextView[PALETTE.length];
+        LinearLayout row = new LinearLayout(this);
+        for (int i = 0; i < PALETTE.length; i++) {
+            final int k = i;
+            TextView d = tv(i == pickedColor ? "\u2713" : "", 16, WHITE, true);
+            d.setGravity(Gravity.CENTER);
+            d.setBackground(shape(PALETTE[i], 20));
+            d.setOnClickListener(v -> {
+                pickedColor = k;
+                for (int j = 0; j < PALETTE.length; j++) dots[j].setText(j == k ? "\u2713" : "");
+            });
+            dots[i] = d;
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(40), dp(40));
+            l.rightMargin = dp(14);
+            row.addView(d, l);
+        }
+        p.addView(row, lp(-2, -2, 8));
+
+        p.addView(btn("Save Card", PU, WHITE, false, v -> saveCard(decks.get(sp.getSelectedItemPosition()).id, q, a, true)), lp(-1, dp(50), 24));
+        p.addView(btn("Add Another Card", WHITE, PU, true, v -> saveCard(decks.get(sp.getSelectedItemPosition()).id, q, a, false)), lp(-1, dp(50), 10));
         show(p, 1);
     }
 
@@ -452,11 +553,27 @@ public class MainActivity extends AppCompatActivity {
         return e;
     }
 
+    void saveCard(int deckId, EditText q, EditText a, boolean close) {
+        String qt = q.getText().toString().trim();
+        String at = a.getText().toString().trim();
+        if (qt.isEmpty() || at.isEmpty()) {
+            Toast.makeText(this, "Fill in both the question and the answer.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        db.addCard(deckId, qt, at);
+        Toast.makeText(this, "Card saved to SQLite", Toast.LENGTH_SHORT).show();
+        if (close) goTab(1);
+        else {
+            q.setText("");
+            a.setText("");
+        }
+    }
+
     // ---------- 5. STUDY / FLIP CARD ----------
     void startStudy(int deckId) {
-        studyCards = db.getCardsForDeck(deckId);
+        studyCards = deckId < 0 ? db.getAllCards() : db.getCardsForDeck(deckId);
         if (studyCards.isEmpty()) {
-            Toast.makeText(this, "No cards in this deck yet.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "This deck has no cards yet. Add a flashcard first.", Toast.LENGTH_SHORT).show();
             showAdd();
             return;
         }
@@ -482,7 +599,7 @@ public class MainActivity extends AppCompatActivity {
         face = card();
         face.setGravity(Gravity.CENTER);
         face.setPadding(dp(24), dp(40), dp(24), dp(40));
-        face.setCameraDistance(8000f * getResources().getDisplayMetrics().density);
+        face.setCameraDistance(8000 * getResources().getDisplayMetrics().density);
 
         sIcon = tv("", 44, PU, false);
         sLabel = tv("", 14, PU, true);
@@ -518,6 +635,7 @@ public class MainActivity extends AppCompatActivity {
         r.addView(n, new LinearLayout.LayoutParams(0, dp(50), 1f));
         body.addView(r, lp(-1, -2, 20));
 
+        body.addView(btn("Skip", PU, WHITE, false, v -> nextCard(false)), lp(-1, dp(50), 10));
         root.addView(body);
         show(root, -1);
     }
@@ -530,12 +648,13 @@ public class MainActivity extends AppCompatActivity {
         sLabel.setTextColor(back ? 0xCCFFFFFF : PU);
         sText.setText(back ? current.answer : current.question);
         sText.setTextColor(back ? WHITE : DARK);
-        sHint.setText(back ? "Tap to see question" : "Tap to flip");
+        sHint.setText(back ? "Tap to see question" : "\uD83D\uDC46 Tap to flip");
         sHint.setTextColor(back ? 0xCCFFFFFF : PU);
     }
 
     void nextCard(boolean ok) {
-        db.updateCardKnown(studyCards.get(si).id, ok);
+        Flashcard current = studyCards.get(si);
+        db.updateCardKnown(current.id, ok);
         if (ok) knownCount++;
         if (si + 1 >= studyCards.size()) {
             showResults(knownCount, studyCards.size() - knownCount, -1);
@@ -549,23 +668,139 @@ public class MainActivity extends AppCompatActivity {
         sCount.setText((si + 1) + " / " + studyCards.size());
     }
 
-    // ---------- 6. PROGRESS ----------
+    // ---------- 6. AUTO-GENERATED QUIZ ----------
+    void generateQuizQuestions() {
+        quizItems.clear();
+        List<Flashcard> all = db.getAllCards();
+        List<Flashcard> shuffled = new ArrayList<>(all);
+        Collections.shuffle(shuffled);
+
+        String[] fallbackDistractors = {
+                "Random memory address",
+                "Hardware signal voltage",
+                "Temporary cache file",
+                "Network routing protocol"
+        };
+
+        int maxQ = Math.min(5, shuffled.size());
+        for (int i = 0; i < maxQ; i++) {
+            Flashcard target = shuffled.get(i);
+            List<String> pool = new ArrayList<>();
+            pool.add(target.answer);
+
+            for (Flashcard other : all) {
+                if (other.id != target.id && !pool.contains(other.answer)) {
+                    pool.add(other.answer);
+                    if (pool.size() == 4) break;
+                }
+            }
+            for (String fb : fallbackDistractors) {
+                if (pool.size() == 4) break;
+                if (!pool.contains(fb)) pool.add(fb);
+            }
+
+            Collections.shuffle(pool);
+            String[] opts = pool.toArray(new String[0]);
+            int correctIdx = opts.length - 1;
+            for (int j = 0; j < opts.length; j++) {
+                if (opts[j].equals(target.answer)) {
+                    correctIdx = j;
+                    break;
+                }
+            }
+            quizItems.add(new QuizItem(target.question, opts, correctIdx));
+        }
+    }
+
+    void showQuiz() {
+        if (quizItems.isEmpty()) {
+            Toast.makeText(this, "Add flashcards first to generate a quiz.", Toast.LENGTH_SHORT).show();
+            showAdd();
+            return;
+        }
+        QuizItem q = quizItems.get(qi);
+        LinearLayout p = page();
+        TextView hd = tv("Auto Quiz \u2022 Question " + (qi + 1) + " of " + quizItems.size(), 14, DARK, true);
+        hd.setGravity(Gravity.CENTER);
+        p.addView(hd, new LinearLayout.LayoutParams(-1, -2));
+
+        ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(quizItems.size());
+        bar.setProgress(qi + 1);
+        bar.setProgressTintList(ColorStateList.valueOf(PU));
+        p.addView(bar, lp(-1, dp(10), 8));
+
+        LinearLayout qc = card();
+        TextView qt = tv(q.question, 18, DARK, true);
+        qt.setGravity(Gravity.CENTER);
+        qc.addView(qt);
+        p.addView(qc, lp(-1, -2, 20));
+
+        for (int i = 0; i < q.options.length; i++) {
+            final int k = i;
+            LinearLayout o = card();
+            o.addView(tv((sel == k ? "\u25C9   " : "\u25CB   ") + q.options[i], 15, sel == k ? PU : DARK, sel == k));
+            o.setOnClickListener(v -> {
+                sel = k;
+                showQuiz();
+            });
+            p.addView(o, lp(-1, -2, 10));
+        }
+
+        boolean last = qi + 1 == quizItems.size();
+        p.addView(btn(last ? "Finish" : "Next \u2192", PU, WHITE, false, v -> {
+            if (sel < 0) {
+                Toast.makeText(this, "Choose an answer first.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            if (sel == q.correctIndex) score++;
+            if (last) {
+                showResults(score, quizItems.size() - score, -1);
+                return;
+            }
+            qi++;
+            sel = -1;
+            showQuiz();
+        }), lp(-1, dp(50), 24));
+        show(p, -1);
+    }
+
+    // ---------- 7. MARKS & PROGRESS ----------
     void showResults(int ok, int bad, int t) {
         int total = ok + bad;
         int pct = total == 0 ? 0 : Math.round(ok * 100f / total);
 
         LinearLayout p = page();
         p.setGravity(Gravity.CENTER_HORIZONTAL);
-        p.addView(tv("Progress", 20, DARK, true));
+        p.addView(tv("Marks & Progress", 20, DARK, true));
         p.addView(new Ring(this, pct, GREEN), lp(dp(150), dp(150), 16));
+        p.addView(tv("Great Work! \uD83C\uDF89", 20, DARK, true), lp(-2, -2, 12));
 
         LinearLayout row = new LinearLayout(this);
-        row.addView(count("\u2714 " + ok, "Known", GREEN), new LinearLayout.LayoutParams(0, -2, 1f));
+        row.addView(count("\u2714 " + ok, "Known / Correct", GREEN), new LinearLayout.LayoutParams(0, -2, 1f));
         row.addView(new View(this), new LinearLayout.LayoutParams(dp(12), 1));
-        row.addView(count("\u2716 " + bad, "Review", RED), new LinearLayout.LayoutParams(0, -2, 1f));
-        p.addView(row, lp(-1, -2, 20));
+        row.addView(count("\u2716 " + bad, "Review / Incorrect", RED), new LinearLayout.LayoutParams(0, -2, 1f));
+        p.addView(row, lp(-1, -2, 16));
 
-        p.addView(btn("Back to Home", PU, WHITE, false, v -> goTab(0)), lp(-1, dp(50), 24));
+        p.addView(tv("Study Activity", 16, DARK, true), lp(-2, -2, 20));
+        LinearLayout chart = card();
+        chart.setOrientation(LinearLayout.HORIZONTAL);
+        chart.setGravity(Gravity.BOTTOM);
+        String[] days = {"Mon", "Tue", "Wed", "Thu", "Fri"};
+        float[] hs = {.3f, .5f, .55f, .7f, .9f};
+        for (int i = 0; i < 5; i++) {
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            View bar = new View(this);
+            bar.setBackground(shape(PU, 6));
+            col.addView(bar, new LinearLayout.LayoutParams(dp(22), (int) (dp(80) * hs[i])));
+            col.addView(tv(days[i], 12, DARK, false), lp(-2, -2, 6));
+            chart.addView(col, new LinearLayout.LayoutParams(0, dp(110), 1f));
+        }
+        p.addView(chart, lp(-1, -2, 8));
+
+        p.addView(btn("Back to Home", PU, WHITE, false, v -> goTab(0)), lp(-1, dp(50), 20));
         show(p, t);
     }
 
