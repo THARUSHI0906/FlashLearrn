@@ -48,6 +48,7 @@ public class MainActivity extends AppCompatActivity {
     boolean registerMode = false;
     int tab = 0, filter = 0, pickedColor = 0;
     Handler handler = new Handler(Looper.getMainLooper());
+    private Runnable splashRunnable;
 
     // Study state
     List<Flashcard> studyCards = new ArrayList<>();
@@ -106,6 +107,9 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (splashRunnable != null) {
+            handler.removeCallbacks(splashRunnable);
+        }
         handler.removeCallbacksAndMessages(null);
         if (db != null) db.close();
         super.onDestroy();
@@ -310,20 +314,85 @@ public class MainActivity extends AppCompatActivity {
 
     // ---------- 1. SPLASH ----------
     void showSplash() {
+        FrameLayout container = new FrameLayout(this);
+        container.setMinimumHeight(getResources().getDisplayMetrics().heightPixels);
+
+        GradientDrawable gradBg = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF6B3FD1, 0xFF8B5CF6, 0xFFE6DCFF}
+        );
+        container.setBackground(gradBg);
+
+        // Soft decorative circles in the background
+        View orbTop = new View(this);
+        orbTop.setBackground(shape(0x26FFFFFF, 999));
+        FrameLayout.LayoutParams orbTopLp = new FrameLayout.LayoutParams(dp(220), dp(220));
+        orbTopLp.gravity = Gravity.TOP | Gravity.END;
+        orbTopLp.setMargins(0, -dp(60), -dp(60), 0);
+        container.addView(orbTop, orbTopLp);
+
+        View orbBottom = new View(this);
+        orbBottom.setBackground(shape(0x20FFFFFF, 999));
+        FrameLayout.LayoutParams orbBottomLp = new FrameLayout.LayoutParams(dp(260), dp(260));
+        orbBottomLp.gravity = Gravity.BOTTOM | Gravity.START;
+        orbBottomLp.setMargins(-dp(80), 0, 0, -dp(80));
+        container.addView(orbBottom, orbBottomLp);
+
+        // Main center content card
         LinearLayout p = new LinearLayout(this);
         p.setOrientation(LinearLayout.VERTICAL);
         p.setGravity(Gravity.CENTER);
-        p.setMinimumHeight(getResources().getDisplayMetrics().heightPixels);
-        p.addView(tv("\uD83D\uDCD6", 72, PU, false));
-        p.addView(tv("FlashLearn", 36, DARK, true), lp(-2, -2, 8));
-        TextView tag = tv("Learn Smart.\nRemember More.", 18, DARK, false);
+        p.setPadding(dp(28), dp(36), dp(28), dp(36));
+
+        LinearLayout iconBox = new LinearLayout(this);
+        iconBox.setGravity(Gravity.CENTER);
+        iconBox.setBackground(shape(WHITE, 28));
+        iconBox.setElevation(dp(8));
+        iconBox.addView(tv("\uD83D\uDCD6", 54, PU, false));
+        p.addView(iconBox, new LinearLayout.LayoutParams(dp(104), dp(104)));
+
+        TextView pill = tv("\u2728  OFFLINE STUDY & AUTO QUIZ", 11, WHITE, true);
+        pill.setBackground(shape(0x33FFFFFF, 20));
+        pill.setPadding(dp(14), dp(6), dp(14), dp(6));
+        p.addView(pill, lp(-2, -2, 18));
+
+        TextView title = tv("FlashLearn", 38, WHITE, true);
+        p.addView(title, lp(-2, -2, 12));
+
+        TextView tag = tv("Learn Smart.\nRemember More.", 17, 0xF2FFFFFF, false);
         tag.setGravity(Gravity.CENTER);
         p.addView(tag, lp(-2, -2, 8));
-        p.addView(new ProgressBar(this), lp(-2, -2, 32));
-        show(p, -1);
-        handler.postDelayed(() -> {
+
+        ProgressBar loader = new ProgressBar(this);
+        loader.setIndeterminateTintList(ColorStateList.valueOf(WHITE));
+        p.addView(loader, lp(-2, -2, 32));
+
+        TextView foot = tv("Built for quick daily revision", 12, 0xCCFFFFFF, false);
+        p.addView(foot, lp(-2, -2, 14));
+
+        // Smooth entrance animation
+        p.setAlpha(0f);
+        p.setTranslationY(dp(24));
+        p.animate()
+                .alpha(1f)
+                .translationY(0f)
+                .setDuration(750)
+                .start();
+
+        FrameLayout.LayoutParams centerLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+        );
+        centerLp.gravity = Gravity.CENTER;
+        container.addView(p, centerLp);
+
+        show(container, -1);
+
+        // Extra ~2 seconds added (total 3600ms)
+        splashRunnable = () -> {
             if (tab == -1) showAuth();
-        }, 1600);
+        };
+        handler.postDelayed(splashRunnable, 3600);
     }
 
     // ---------- 2. HOME ----------
